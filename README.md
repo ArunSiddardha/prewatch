@@ -18,20 +18,30 @@ prewatch  bad_short.mp4  1080x1920 30 fps 14.0 s  profile: shorts
 
   FAIL  whole video     integrated loudness -28.0 LUFS is 14.0 LU quieter than the YouTube Shorts target of -14 LUFS
   FAIL  00:00.0-00:00.6 video opens on black for 0.6 s
-  FAIL  00:02.0-00:05.5 text "SUBSCRIBE NOW" touches the right edge of the frame and may be cut off
-  FAIL  00:02.0-00:09.0 text "Link in bio for the full guide" sits under the YouTube Shorts bottom caption/title area
-  WARN  00:03.0-00:03.5 "These ten tips will change how you edit..." is on screen about 0.5 s; 51 characters need about 3.0 s to read
+  FAIL  00:02.0-00:05.5 text "SUBSCRIBEN" touches the right edge of the frame and may be cut off
+  FAIL  00:02.0-00:09.0 text "Link in bio for the full guide" sits under the YouTube Shorts channel and title area (100% of it covered)
+  WARN  00:02.5-00:04.0 silence for 1.5 s mid-video
+  WARN  00:03.0-00:03.5 "These ten tipswill change how you editv..." is on screen about 0.5 s; 51 characters need about 3.0 s to read
   WARN  00:04.0-00:06.5 caption says "Today we rest the video checker." but the speech says "Today we test the video checker." (rest → test)
+  WARN  00:05.7-00:08.0 silence for 2.3 s mid-video
   WARN  00:07.0-00:09.5 picture frozen for 2.5 s
-  FAIL  00:09.0-00:11.0 caption "Every mistake gets a timestamp." shows 1.00 s late
+  WARN  00:09.5-00:11.0 caption "Every mistake gets a timestamp." shows 1.50 s late
   WARN  00:10.8-00:11.2 sudden loud moment: 10 LU above the video's level
-  WARN  00:14.0         audio ends mid-sound: a word or note may be cut
 
-  FAIL  5 errors, 6 warnings  (7.1 s)
+  FAIL  4 errors, 7 warnings  (6.5 s)
   report: bad_short-prewatch/report.html
 ```
 
-That is real output on the test video built by `tests/fixtures.py`, which has those mistakes planted on purpose.
+That is real output on the test video built by `tests/fixtures.py`, which has those mistakes planted on purpose (OCR typos such as "SUBSCRIBEN" included: text that runs off the frame cannot be read whole).
+
+## Tested on real videos
+
+Before release, prewatch was run on 26 published YouTube Shorts and two long videos from one channel. False alarms were the main thing we tuned out:
+
+- 26 Shorts: no errors, about one warning each, most of them worth a look.
+- It found real problems in videos that had already been published: a final caption covered by the end card after half a second, and a column of numbers sitting where the Shorts like and comment buttons go.
+- A 12-minute 4K explainer: 3 findings, all labels on 3D objects that the framing cuts off.
+- Screen recordings are the weak spot. Scrolling web pages are full of small text, so the reading-time check gets noisy; use `--skip text` for those for now.
 
 ## What it checks
 
