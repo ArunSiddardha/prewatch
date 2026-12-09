@@ -10,13 +10,14 @@
       "confidence": "approximate",
       "sources": [
         "https://services.google.com/fh/files/misc/universalsafezones-youtube.pdf",
-        "Adaptly 2026 safe-zone guide (984x1500 safe area, ~120 px top), single publisher"
+        "Adaptly 2026 safe-zone guide (984x1500 safe area, ~120 px top), single publisher",
+        "m.youtube.com Shorts player on an emulated iPhone 14 Pro, 10 Dec 2026: right buttons x>=0.87, y 0.64-0.88; sound disc bottom-right y 0.90-0.97; channel and title y>=0.87 (mobile web, not the app)"
       ],
       "last_verified": null,
       "ui": [
         {"name": "top bar", "rect": [0, 0, 1, 0.06]},
         {"name": "right-side buttons", "rect": [0.86, 0.45, 1, 0.9]},
-        {"name": "channel and title area", "rect": [0, 0.82, 0.86, 1]}
+        {"name": "channel and title area", "rect": [0, 0.82, 1, 1]}
       ]},
     "reels": {
       "label": "Instagram Reels",
@@ -62,7 +63,7 @@
       "ui": [
         {"name": "top bar (shorts)", "rect": [0, 0, 1, 0.06]},
         {"name": "right-side buttons (shorts)", "rect": [0.86, 0.45, 1, 0.9]},
-        {"name": "channel and title area (shorts)", "rect": [0, 0.82, 0.86, 1]},
+        {"name": "channel and title area (shorts)", "rect": [0, 0.82, 1, 1]},
         {"name": "top bar (reels)", "rect": [0, 0, 1, 0.08]},
         {"name": "right-side buttons (reels)", "rect": [0.86, 0.5, 1, 0.88]},
         {"name": "caption and account area (reels)", "rect": [0, 0.8, 0.86, 1]},
