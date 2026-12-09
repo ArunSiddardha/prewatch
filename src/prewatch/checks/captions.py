@@ -150,12 +150,14 @@ def _numbers(tokens: list[str]) -> list[str]:
     return out
 
 
-def _tok(s: str, ocr: bool = False) -> list[str]:
+def _tok(s: str, ocr: bool = False, numbers: bool = True) -> list[str]:
     s = s.lower()
     s = re.sub(r"(?<=\d),(?=\d{3})", "", s)              # 1,000 -> 1000
     s = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", s)         # 30th -> 30
     s = s.replace("%", " percent ")
-    toks = _numbers([t for t in re.sub(r"[^\w\s']", " ", s).split() if t])
+    toks = [t for t in re.sub(r"[^\w\s']", " ", s).split() if t]
+    if numbers:
+        toks = _numbers(toks)
     if ocr:  # letters OCR confuses with each other (AI/Al, O/0); numbers are left alone
         toks = [t if t.isdigit() else t.translate(str.maketrans("l1|0", "iiio")) for t in toks]
     return toks
@@ -218,36 +220,46 @@ def run(meta: media.Meta, profile, opts: dict, ocr_events=None):
     if ocr:  # single words and labels in graphics are not captions
         cues = [c for c in cues if sum(bool(re.search(r"[a-zA-Z]{2,}", w)) for w in c.text.split()) >= 3]
     pairs = align(cues, words, ocr=ocr)
-    # OCR sampling at 2 fps cannot time a caption closer than about half a second.
-    tol = opts.get("caption_offset_s", 0.6 if ocr else 0.3)
+    # Burned-in captions are read from frames sampled at 2 fps and OCR is imperfect, so they get looser timing
+    # and never fail a video on their own: they warn. A caption file is exact, so it can fail.
+    tol = opts.get("caption_offset_s", 1.0 if ocr else 0.3)
     findings, offsets = [], []
-    for c, ws, sim in pairs:
-        if not ws or sim < (0.5 if ocr else 0.35):
-            if ocr:
-                continue  # on-screen text that is not a caption (a title, a label): not our business here
-            findings.append(Finding("caption_text", "warn",
-                                    f"caption “{c.text[:60]}” does not match anything said near {c.start:.1f} s",
-                                    c.start, c.end, confidence=0.6, data={"caption": c.text}))
-            continue
+    for c, ws, _ in pairs:
+        said = " ".join(w.text for w in ws)
+        ratio, changes = compare(c.text, said, ocr) if ws else (0.0, [])
+        if ratio < 0.6:
+            if not ocr:
+                findings.append(Finding("caption_text", "warn",
+                                        f"caption \u201c{c.text[:60]}\u201d does not match anything said near {c.start:.1f} s",
+                                        c.start, c.end, confidence=0.6, data={"caption": c.text}))
+            continue  # burned-in: probably a title or label, not a caption
+        swaps = [ch for ch in changes if ch[0] == "replace"]
+        gaps = [ch for ch in changes if ch[0] != "replace"]
+        if swaps or (gaps and not ocr):
+            parts = [f"{a} \u2192 {b}" for _, a, b in swaps] + \
+                    [f"{'extra' if k == 'delete' else 'missing'}: {a or b}" for k, a, b in gaps]
+            sev = "warn" if ocr or not swaps else "error"
+            findings.append(Finding("caption_text", sev,
+                                    f"caption says \u201c{c.text[:60]}\u201d but the speech says \u201c{said[:60]}\u201d "
+                                    f"({'; '.join(parts[:3])})",
+                                    c.start, c.end, confidence=round(ratio, 2),
+                                    data={"caption": c.text, "speech": said, "similarity": round(ratio, 2),
+                                          "changes": parts}))
+        if ratio < 0.8:
+            continue  # timing is only trusted when the words clearly match
         off = c.start - onset(wav, 16000, ws[0])
         offsets.append(off)
-        said = " ".join(w.text for w in ws)
-        if sim < 0.85:
-            diff = _diff(c.text, said, ocr)
-            findings.append(Finding("caption_text", "error" if sim < 0.6 else "warn",
-                                    f"caption says “{c.text[:60]}” but the speech says “{said[:60]}”{diff}",
-                                    c.start, c.end, confidence=round(sim, 2),
-                                    data={"caption": c.text, "speech": said, "similarity": round(sim, 2)}))
         if abs(off) > tol:
-            findings.append(Finding("caption_sync", "error" if abs(off) > 2 * tol else "warn",
-                                    f"caption “{c.text[:40]}” shows {abs(off):.2f} s {'late' if off > 0 else 'early'}",
+            sev = "warn" if ocr or abs(off) <= 2 * tol else "error"
+            findings.append(Finding("caption_sync", sev,
+                                    f"caption \u201c{c.text[:40]}\u201d shows {abs(off):.2f} s {'late' if off > 0 else 'early'}",
                                     c.start, c.end, confidence=0.8, data={"offset_s": round(off, 3)}))
     measured = {"cues": len(pairs), "source": source}
     if offsets:
         med = median(offsets)
         measured["median_offset_s"] = round(med, 3)
-        if abs(med) > tol and len(offsets) >= 3:
-            findings.insert(0, Finding("caption_sync", "error",
+        if abs(med) > (0.6 if ocr else tol) and len(offsets) >= (5 if ocr else 3):
+            findings.insert(0, Finding("caption_sync", "warn" if ocr else "error",
                                        f"captions are consistently {abs(med):.2f} s {'late' if med > 0 else 'early'} "
                                        "(often an audio offset in the render, not the captions)",
                                        data={"median_offset_s": round(med, 3)}))
@@ -257,14 +269,46 @@ def run(meta: media.Meta, profile, opts: dict, ocr_events=None):
                                   measured=measured)]
 
 
-def _diff(cap: str, said: str, ocr: bool = False) -> str:
-    a, b = _tok(cap, ocr), _tok(said, ocr)
+def compare(cap: str, said: str, ocr: bool = False):
+    """Best of comparing with spelled-out numbers turned into digits and without (OCR may merge "not one")."""
+    a = _compare(cap, said, ocr, True)
+    b = _compare(cap, said, ocr, False)
+    return min((a, b), key=lambda r: (len(r[1]), -r[0]))
+
+
+def _compare(cap: str, said: str, ocr: bool, numbers: bool):
+    """Compare caption and speech letters with spaces and apostrophes removed, so OCR's dropped spaces
+    ("notone") and possessives do not count. Differences at either end are ignored: they come from where the
+    speech span was cut, not from the caption. Returns (similarity, [(op, caption_words, speech_words)])."""
+    a_w = [t.replace("'", "") for t in _tok(cap, ocr, numbers)]
+    b_w = [t.replace("'", "") for t in _tok(said, ocr, numbers)]
+    A, B = "".join(a_w), "".join(b_w)
+    if not A or not B:
+        return 0.0, []
+    a_of = [i for i, w in enumerate(a_w) for _ in w]
+    b_of = [i for i, w in enumerate(b_w) for _ in w]
+    sm = difflib.SequenceMatcher(a=A, b=B, autojunk=False)
+    blocks = [m for m in sm.get_matching_blocks() if m.size]
+    if not blocks:
+        return 0.0, []
+    # similarity over the matched core: from the first to the last matching character on each side
+    a0, a1 = blocks[0].a, blocks[-1].a + blocks[-1].size
+    b0, b1 = blocks[0].b, blocks[-1].b + blocks[-1].size
+    matched = sum(m.size for m in blocks)
+    ratio = 2 * matched / max((a1 - a0) + (b1 - b0), 1)
+    ratio *= min(1.0, (a1 - a0) / max(len(A) * 0.7, 1))      # most of the caption must be in the core
     changes = []
-    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal" or i1 < a0 or i2 > a1 or j1 < b0 or j2 > b1 or i1 == 0 or j1 == 0 \
+                or i2 == len(A) or j2 == len(B):
+            continue
+        cw = " ".join(dict.fromkeys(a_w[k] for k in {a_of[x] for x in range(i1, max(i2, i1 + 1)) if x < len(a_of)}))
+        sw = " ".join(dict.fromkeys(b_w[k] for k in {b_of[x] for x in range(j1, max(j2, j1 + 1)) if x < len(b_of)}))
         if op == "replace":
-            changes.append(f"{' '.join(a[i1:i2])} → {' '.join(b[j1:j2])}")
-        elif op == "delete":
-            changes.append(f"extra: {' '.join(a[i1:i2])}")
-        elif op == "insert":
-            changes.append(f"missing: {' '.join(b[j1:j2])}")
-    return f" ({'; '.join(changes[:3])})" if changes else ""
+            if cw != sw:
+                changes.append(("replace", cw, sw))
+        elif op == "delete" and i2 - i1 >= 3:
+            changes.append(("delete", " ".join(dict.fromkeys(a_w[a_of[x]] for x in range(i1, i2))), ""))
+        elif op == "insert" and j2 - j1 >= 3:
+            changes.append(("insert", "", " ".join(dict.fromkeys(b_w[b_of[x]] for x in range(j1, j2)))))
+    return ratio, changes

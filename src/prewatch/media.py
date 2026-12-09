@@ -112,18 +112,20 @@ def frames(path: str, fps: float, width: int, height: int) -> Iterator[tuple[flo
 
 
 def frame_at(path: str, t: float, width: Optional[int] = None) -> np.ndarray:
-    """One full-resolution (or width-scaled) frame at time t, for evidence thumbnails and OCR."""
-    vf = f"scale={width}:-2" if width else "null"
-    out = subprocess.run(
-        [ffmpeg(), "-v", "error", "-ss", f"{max(t, 0):.3f}", "-i", path, "-frames:v", "1", "-vf", vf,
-         "-f", "image2pipe", "-vcodec", "png", "-"],
-        capture_output=True,
-    )
-    if out.returncode != 0 or not out.stdout:
-        raise MediaError(f"could not grab a frame at {t:.2f}s")
+    """One full-resolution (or width-scaled) frame at time t, for evidence thumbnails and OCR.
+    A time at or past the last frame falls back to the last frame."""
     from io import BytesIO
     from PIL import Image
-    return np.asarray(Image.open(BytesIO(out.stdout)).convert("RGB"))
+    vf = f"scale={width}:-2" if width else "null"
+    for back in (0.0, 0.1, 0.25, 0.5, 1.0):
+        out = subprocess.run(
+            [ffmpeg(), "-v", "error", "-ss", f"{max(t - back, 0):.3f}", "-i", path, "-frames:v", "1", "-vf", vf,
+             "-f", "image2pipe", "-vcodec", "png", "-"],
+            capture_output=True,
+        )
+        if out.returncode == 0 and out.stdout:
+            return np.asarray(Image.open(BytesIO(out.stdout)).convert("RGB"))
+    raise MediaError(f"could not grab a frame at {t:.2f}s")
 
 
 def audio(path: str, sr: int = 16000, mono: bool = True) -> np.ndarray:

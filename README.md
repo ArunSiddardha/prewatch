@@ -6,6 +6,8 @@ prewatch is open-source video QC. Point it at a rendered video and it finds the 
 
 It runs on your machine. Nothing is uploaded.
 
+![prewatch finds the mistakes in a Short, then passes the fixed version](docs/demo/demo.gif)
+
 ```bash
 pipx install "prewatch[all]"          # needs FFmpeg on PATH
 prewatch check my_short.mp4 --platform shorts
@@ -60,13 +62,35 @@ rep = prewatch.check("out.mp4", "reels", captions="out.srt")
 rep.passed, rep.findings
 ```
 
+## Let your agent check its own videos (MCP)
+
+If an AI agent renders your videos, give it prewatch so it checks its work before publishing:
+
+```bash
+pipx install "prewatch[all]"
+claude mcp add prewatch -- prewatch-mcp          # Claude Code; any MCP client works
+```
+
+The agent gets a `check_video` tool that returns pass/fail, every finding with its timestamp, and the report paths.
+
+## GitHub Action
+
+```yaml
+- uses: ArunSiddardha/prewatch@v0
+  with:
+    videos: "out/*.mp4"
+    platform: shorts
+```
+
+Each finding becomes an error or warning annotation on the run, the job fails on errors, and the HTML reports are uploaded as an artifact.
+
 ## What it does not do (yet)
 
 - **UI zones are approximate.** No platform publishes official margins for organic posts. The numbers in `src/prewatch/zones/profiles.json` are conservative estimates with their sources. Corrections with a phone screenshot are very welcome.
 - **OCR misses** very small, stylised or low-contrast text, and text that is only half on screen may not be read at all.
 - **Speech recognition** is best in English. Other languages work but need testing; pass `--language`.
 - **AI-video artefacts** (morphing hands, flicker) are not checked. Current models are not reliable at it, and a noisy check is worse than none.
-- Burned-in caption timing is only as precise as the sampling rate (2 frames a second by default).
+- **Burned-in captions only warn.** They are read with OCR from 2 frames a second, so their timing is approximate and OCR can misread. A caption file (`--captions`) is exact and can fail a video.
 
 ## Develop
 

@@ -6,3 +6,4 @@ tests/_fixtures/
 .pytest_cache/
 dist/
 build/
+docs/demo/_*/

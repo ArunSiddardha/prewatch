@@ -1,0 +1,105 @@
+name: "prewatch video QC"
+description: "Check rendered videos for viewer-visible mistakes (cut-off text, UI overlap, late captions, loudness, black or frozen picture) and fail the job on errors."
+author: "Arun Siddardha"
+branding:
+  icon: "eye"
+  color: "red"
+
+inputs:
+  videos:
+    description: "Video files to check: space-separated paths or globs, e.g. 'out/*.mp4'."
+    required: true
+  platform:
+    description: "auto, shorts, reels, tiktok, vertical or youtube."
+    default: "auto"
+  extras:
+    description: "pip extras to install: all (text + captions), ocr (text only), or empty for picture and sound only."
+    default: "all"
+  strict:
+    description: "Fail on warnings too."
+    default: "false"
+  version:
+    description: "prewatch version to install from PyPI (default: latest)."
+    default: ""
+  source:
+    description: "Install prewatch from this path or git URL instead of PyPI (used by prewatch's own CI)."
+    default: ""
+  upload-reports:
+    description: "Upload the HTML and JSON reports as a workflow artifact."
+    default: "true"
+
+outputs:
+  passed:
+    description: "true when every video passed."
+    value: ${{ steps.run.outputs.passed }}
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install FFmpeg
+      shell: bash
+      run: |
+        if ! command -v ffmpeg >/dev/null; then
+          if [ "$RUNNER_OS" = "Linux" ]; then sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg;
+          elif [ "$RUNNER_OS" = "macOS" ]; then brew install ffmpeg;
+          else choco install ffmpeg -y; fi
+        fi
+
+    - name: Install prewatch
+      shell: bash
+      env:
+        EXTRAS: ${{ inputs.extras }}
+        VERSION: ${{ inputs.version }}
+        SOURCE: ${{ inputs.source }}
+      run: |
+        base="${SOURCE:-prewatch}"
+        spec="$base"
+        [ -n "$EXTRAS" ] && spec="$base[$EXTRAS]"
+        [ -n "$VERSION" ] && [ -z "$SOURCE" ] && spec="$spec==$VERSION"
+        python -m pip install -q "$spec"
+
+    - name: Check videos
+      id: run
+      shell: bash
+      env:
+        VIDEOS: ${{ inputs.videos }}
+        PLATFORM: ${{ inputs.platform }}
+        STRICT: ${{ inputs.strict }}
+      run: |
+        shopt -s nullglob globstar
+        mkdir -p prewatch-reports
+        status=0; n=0
+        for v in $VIDEOS; do
+          n=$((n+1))
+          name=$(basename "${v%.*}")
+          args=(check "$v" --platform "$PLATFORM" --out "prewatch-reports/$name")
+          [ "$STRICT" = "true" ] && args+=(--strict)
+          echo "::group::prewatch $v"
+          prewatch "${args[@]}" || status=1
+          echo "::endgroup::"
+          python - "$v" "prewatch-reports/$name/report.json" <<'PY' || true
+        import json, sys
+        video, path = sys.argv[1], sys.argv[2]
+        rep = json.load(open(path))
+        for f in rep["findings"]:
+            if f["severity"] == "info":
+                continue
+            level = "error" if f["severity"] == "error" else "warning"
+            t = "" if f["start"] is None else f" at {f['start']:.1f}s"
+            print(f"::{level} file={video},title=prewatch {f['check']}{t}::{f['message']}")
+        PY
+        done
+        if [ "$n" -eq 0 ]; then echo "::error::prewatch: no videos matched '$VIDEOS'"; status=1; fi
+        [ "$status" -eq 0 ] && echo "passed=true" >> "$GITHUB_OUTPUT" || echo "passed=false" >> "$GITHUB_OUTPUT"
+        exit $status
+
+    - name: Upload reports
+      if: always() && inputs.upload-reports == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: prewatch-reports
+        path: prewatch-reports/
