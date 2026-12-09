@@ -9,7 +9,7 @@ It runs on your machine. Nothing is uploaded.
 ![prewatch finds the mistakes in a Short, then passes the fixed version](docs/demo/demo.gif)
 
 ```bash
-pipx install "prewatch[all]"          # needs FFmpeg on PATH
+pipx install "prewatch[all] @ git+https://github.com/ArunSiddardha/prewatch"   # needs FFmpeg; PyPI release coming
 prewatch check my_short.mp4 --platform shorts
 ```
 
@@ -77,7 +77,7 @@ rep.passed, rep.findings
 If an AI agent renders your videos, give it prewatch so it checks its work before publishing:
 
 ```bash
-pipx install "prewatch[all]"
+pipx install "prewatch[all] @ git+https://github.com/ArunSiddardha/prewatch"
 claude mcp add prewatch -- prewatch-mcp          # Claude Code; any MCP client works
 ```
 

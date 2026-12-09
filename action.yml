@@ -19,7 +19,7 @@ inputs:
     description: "Fail on warnings too."
     default: "false"
   version:
-    description: "prewatch version to install from PyPI (default: latest)."
+    description: "prewatch version to install from PyPI (default: the copy bundled with this action)."
     default: ""
   source:
     description: "Install prewatch from this path or git URL instead of PyPI (used by prewatch's own CI)."
@@ -55,7 +55,11 @@ runs:
         EXTRAS: ${{ inputs.extras }}
         VERSION: ${{ inputs.version }}
         SOURCE: ${{ inputs.source }}
+        ACTION_DIR: ${{ github.action_path }}
       run: |
+        # Default: install the copy of prewatch that ships with this action tag.
+        # Set `version` to install that release from PyPI instead.
+        if [ -z "$SOURCE" ] && [ -z "$VERSION" ]; then SOURCE="$ACTION_DIR"; fi
         base="${SOURCE:-prewatch}"
         spec="$base"
         [ -n "$EXTRAS" ] && spec="$base[$EXTRAS]"
