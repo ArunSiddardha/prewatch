@@ -145,7 +145,10 @@ def _edges(wav: np.ndarray, sr: int, meta) -> list[Finding]:
         rms = float(np.sqrt(np.mean(seg ** 2)))
         rel_db = 20 * np.log10(max(rms, 1e-9) / peak)
         if rel_db > -20:
-            out.append(Finding("audio_edge", "warn",
+            # Shorts and Reels loop, and starting on full-volume music is a common hook, so on vertical video
+            # this is a note, not a warning.
+            sev = "info" if meta.vertical or where == "starts" else "warn"
+            out.append(Finding("audio_edge", sev,
                                f"audio {where} mid-sound ({rel_db:.0f} dB re peak in the {'first' if where == 'starts' else 'last'} 30 ms): "
                                "a word or note may be cut", t, t, data={"edge_db": round(rel_db, 1)}))
     return out

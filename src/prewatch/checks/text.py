@@ -204,7 +204,8 @@ def _edge_and_zone(evs, meta, profile) -> list[Finding]:
         if len(zone_hits) >= max(2, ev.seen // 2):
             t, b, frac, names = max(zone_hits, key=lambda z: z[2])
             where = " and ".join(dict.fromkeys(re.sub(r" \(.*\)$", "", n) for n in names))
-            sev = "error" if frac >= 0.6 else "warn"
+            tiny = len(re.sub(r"\W", "", ev.text)) <= 2   # a stamp or a single number: worth a look, not a fail
+            sev = "error" if frac >= 0.6 and not tiny else "warn"
             out.append(Finding("safe_zone", sev,
                                f"text \u201c{_short(ev.text)}\u201d sits under the {profile.label} {where} "
                                f"({frac:.0%} of it covered)",

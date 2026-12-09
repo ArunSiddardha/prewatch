@@ -50,7 +50,7 @@
         {"name": "caption and account area", "rect": [0, 0.8, 0.85, 1]}
       ]},
     "vertical": {
-      "label": "All vertical platforms (strictest of Shorts, Reels and TikTok)",
+      "label": "Shorts/Reels/TikTok",
       "aspect": "9:16",
       "loudness": {"target": -14.0, "tolerance": 2.0, "true_peak_max": -1.0},
       "hook_seconds": 2.0,

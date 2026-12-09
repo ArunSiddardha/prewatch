@@ -59,7 +59,7 @@ def test_loud_beep(bad):
 
 
 def test_cut_audio_end(bad):
-    assert _has(bad, "audio_edge", 13.5, 14.5)
+    assert _has(bad, "audio_edge", 13.5, 14.5)  # reported (as a note on vertical video, since Shorts loop)
 
 
 @pytest.mark.skipif(not text_check.available(), reason="needs prewatch[ocr]")

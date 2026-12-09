@@ -132,7 +132,10 @@ def _numbers(tokens: list[str]) -> list[str]:
 
     for raw in tokens:
         w = _ord_to_card(raw)
-        if w in _UNITS:
+        if w.isdigit() and len(w) <= 12:
+            flush()
+            cur, active = int(w), True   # "63 million" and "sixty-three million" end up the same
+        elif w in _UNITS:
             cur += _UNITS[w]; active = True
         elif w in _TENS:
             cur += _TENS[w]; active = True
@@ -235,6 +238,8 @@ def run(meta: media.Meta, profile, opts: dict, ocr_events=None):
             continue  # burned-in: probably a title or label, not a caption
         swaps = [ch for ch in changes if ch[0] == "replace"]
         gaps = [ch for ch in changes if ch[0] != "replace"]
+        if ocr and (ratio < 0.85 or len(swaps) > 2):
+            swaps = []  # OCR text that only partly matches is more likely a label or quote card than a caption
         if swaps or (gaps and not ocr):
             parts = [f"{a} \u2192 {b}" for _, a, b in swaps] + \
                     [f"{'extra' if k == 'delete' else 'missing'}: {a or b}" for k, a, b in gaps]
