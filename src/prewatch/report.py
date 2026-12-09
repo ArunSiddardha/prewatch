@@ -66,10 +66,8 @@ def _thumb(rep: Report, f, prof) -> str:
     W, H = img.size
     d = ImageDraw.Draw(img, "RGBA")
     if prof.has_ui_zones and f.check in ("safe_zone", "text_clipped"):
-        x0, y0, x1, y1 = prof.safe_rect(W, H)
-        for r in ((0, 0, W, y0), (0, y1, W, H), (0, y0, x0, y1), (x1, y0, W, y1)):
-            d.rectangle(r, fill=(255, 60, 60, 55))
-        d.rectangle((x0, y0, x1, y1), outline=(80, 220, 120, 200), width=max(2, W // 400))
+        for _name, r in prof.ui_rects(W, H):
+            d.rectangle(r, fill=(255, 60, 60, 60), outline=(255, 90, 90, 140), width=max(2, W // 500))
     if f.box:
         pad = max(4, W // 200)
         x0, y0, x1, y1 = f.box

@@ -101,18 +101,74 @@ def onset(wav, sr: int, w: Word) -> float:
 
 # ---------- comparison ----------
 
-def _tok(s: str) -> list[str]:
-    return [t for t in re.sub(r"[^\w\s']", " ", s.lower()).split() if t]
+_UNITS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve thirteen "
+                                    "fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+_TENS = {w: 10 * i for i, w in enumerate("_ _ twenty thirty forty fifty sixty seventy eighty ninety".split()) if i > 1}
+_ORD = {"first": "one", "second": "two", "third": "three", "fifth": "five", "eighth": "eight", "ninth": "nine",
+        "twelfth": "twelve"}
+_SCALE = {"hundred": 100, "thousand": 1000, "million": 10 ** 6, "billion": 10 ** 9}
 
 
-def align(cues: list[Cue], words: list[Word], window: float = 3.0):
+def _ord_to_card(w: str) -> str:
+    if w in _ORD:
+        return _ORD[w]
+    if w.endswith("ieth") and w[:-4] + "y" in _TENS:
+        return w[:-4] + "y"
+    if w.endswith("th") and w[:-2] in _UNITS:
+        return w[:-2]
+    return w
+
+
+def _numbers(tokens: list[str]) -> list[str]:
+    """Spelled-out English numbers to digits ("thirty six" -> "36", "thirtieth" -> "30"), so a caption that
+    writes a number differently from the speech recogniser is not reported as a wrong word."""
+    out, cur, total, active = [], 0, 0, False
+
+    def flush():
+        nonlocal cur, total, active
+        if active:
+            out.append(str(total + cur))
+        cur, total, active = 0, 0, False
+
+    for raw in tokens:
+        w = _ord_to_card(raw)
+        if w in _UNITS:
+            cur += _UNITS[w]; active = True
+        elif w in _TENS:
+            cur += _TENS[w]; active = True
+        elif w in _SCALE and active:
+            if _SCALE[w] == 100:
+                cur *= 100
+            else:
+                total += cur * _SCALE[w]; cur = 0
+        elif w == "and" and active:
+            continue
+        else:
+            flush()
+            out.append(raw)
+    flush()
+    return out
+
+
+def _tok(s: str, ocr: bool = False) -> list[str]:
+    s = s.lower()
+    s = re.sub(r"(?<=\d),(?=\d{3})", "", s)              # 1,000 -> 1000
+    s = re.sub(r"(\d+)(st|nd|rd|th)\b", r"\1", s)         # 30th -> 30
+    s = s.replace("%", " percent ")
+    toks = _numbers([t for t in re.sub(r"[^\w\s']", " ", s).split() if t])
+    if ocr:  # letters OCR confuses with each other (AI/Al, O/0); numbers are left alone
+        toks = [t if t.isdigit() else t.translate(str.maketrans("l1|0", "iiio")) for t in toks]
+    return toks
+
+
+def align(cues: list[Cue], words: list[Word], window: float = 3.0, ocr: bool = False):
     """For each cue, find the run of spoken words that best matches it near its time.
     Returns [(cue, matched_words, similarity)]."""
-    toks = [_tok(w.text) for w in words]
+    toks = [_tok(w.text, ocr) for w in words]
     flat = [(i, t) for i, ts in enumerate(toks) for t in ts]
     out = []
     for c in cues:
-        ct = _tok(c.text)
+        ct = _tok(c.text, ocr)
         if not ct:
             continue
         near = [(i, t) for i, t in flat if c.start - window <= words[i].start <= c.end + window]
@@ -158,13 +214,15 @@ def run(meta: media.Meta, profile, opts: dict, ocr_events=None):
                [CheckResult("captions", False, "no speech found")]
 
     wav = media.audio(meta.path, sr=16000)
-    pairs = align(cues, words)
     ocr = bool(source) and source.startswith("burned")
+    if ocr:  # single words and labels in graphics are not captions
+        cues = [c for c in cues if sum(bool(re.search(r"[a-zA-Z]{2,}", w)) for w in c.text.split()) >= 3]
+    pairs = align(cues, words, ocr=ocr)
     # OCR sampling at 2 fps cannot time a caption closer than about half a second.
     tol = opts.get("caption_offset_s", 0.6 if ocr else 0.3)
     findings, offsets = [], []
     for c, ws, sim in pairs:
-        if not ws or sim < 0.35:
+        if not ws or sim < (0.5 if ocr else 0.35):
             if ocr:
                 continue  # on-screen text that is not a caption (a title, a label): not our business here
             findings.append(Finding("caption_text", "warn",
@@ -175,7 +233,7 @@ def run(meta: media.Meta, profile, opts: dict, ocr_events=None):
         offsets.append(off)
         said = " ".join(w.text for w in ws)
         if sim < 0.85:
-            diff = _diff(c.text, said)
+            diff = _diff(c.text, said, ocr)
             findings.append(Finding("caption_text", "error" if sim < 0.6 else "warn",
                                     f"caption says “{c.text[:60]}” but the speech says “{said[:60]}”{diff}",
                                     c.start, c.end, confidence=round(sim, 2),
@@ -199,8 +257,8 @@ def run(meta: media.Meta, profile, opts: dict, ocr_events=None):
                                   measured=measured)]
 
 
-def _diff(cap: str, said: str) -> str:
-    a, b = _tok(cap), _tok(said)
+def _diff(cap: str, said: str, ocr: bool = False) -> str:
+    a, b = _tok(cap, ocr), _tok(said, ocr)
     changes = []
     for op, i1, i2, j1, j2 in difflib.SequenceMatcher(a=a, b=b, autojunk=False).get_opcodes():
         if op == "replace":

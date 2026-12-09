@@ -142,7 +142,7 @@ def run(meta: media.Meta, profile, opts: dict, samples=None):
 def _edge_and_zone(evs, meta, profile) -> list[Finding]:
     W, H = meta.width, meta.height
     em = profile.edge_margin
-    sx0, sy0, sx1, sy1 = profile.safe_rect(W, H)
+    zones = profile.ui_rects(W, H)
     out = []
     for ev in evs:
         settled = [(t, b) for t, b in ev.boxes]
@@ -164,18 +164,18 @@ def _edge_and_zone(evs, meta, profile) -> list[Finding]:
             continue
         if not profile.has_ui_zones:
             continue
-        # Safe zone: most of the box lies under the platform's UI.
+        # Safe zone: a good part of the box lies under the platform's buttons or text.
         zone_hits = []
         for t, b in settled:
-            inside = _overlap(b, (sx0, sy0, sx1, sy1)) / max(b.area, 1)
-            if inside < 0.7:
-                zone_hits.append((t, b, 1 - inside))
+            frac, names = _covered(b, zones)
+            if frac >= 0.3:
+                zone_hits.append((t, b, frac, names))
         if len(zone_hits) >= max(2, ev.seen // 2):
-            t, b, frac = max(zone_hits, key=lambda z: z[2])
-            where = _which_ui(b, (sx0, sy0, sx1, sy1))
-            sev = "error" if frac >= 0.5 else "warn"
+            t, b, frac, names = max(zone_hits, key=lambda z: z[2])
+            where = " and ".join(names)
+            sev = "error" if frac >= 0.6 else "warn"
             out.append(Finding("safe_zone", sev,
-                               f"text “{_short(ev.text)}” sits under the {profile.label} {where} "
+                               f"text \u201c{_short(ev.text)}\u201d sits under the {profile.label} {where} "
                                f"({frac:.0%} of it covered)",
                                zone_hits[0][0], zone_hits[-1][0], box=_rect(b), confidence=min(1.0, b.score),
                                data={"text": ev.text, "covered": round(frac, 2), "ui": where}))
@@ -190,8 +190,8 @@ def _reading_time(evs, opts) -> list[Finding]:
     for ev in evs:
         words = len(ev.text.split())
         chars = len(ev.text)
-        if words < 3:
-            continue
+        if words < 3 or (ev.seen < 2 and words < 5):
+            continue  # one sample of a short line is usually a frame of an animation, not a flash
         need = max(1.0, chars / cps)
         if ev.duration + 1e-6 < need * 0.75:
             out.append(Finding("reading_time", "warn",
@@ -202,22 +202,22 @@ def _reading_time(evs, opts) -> list[Finding]:
     return out
 
 
-def _overlap(b: Box, r) -> float:
-    x0, y0, x1, y1 = max(b.x0, r[0]), max(b.y0, r[1]), min(b.x1, r[2]), min(b.y1, r[3])
-    return max(x1 - x0, 0) * max(y1 - y0, 0)
-
-
-def _which_ui(b: Box, r) -> str:
-    parts = []
-    if b.y1 > r[3]:
-        parts.append("bottom caption/title area")
-    if b.x1 > r[2]:
-        parts.append("right-side buttons")
-    if b.y0 < r[1]:
-        parts.append("top bar")
-    if b.x0 < r[0]:
-        parts.append("left edge")
-    return " and ".join(parts) or "UI"
+def _covered(b: Box, zones) -> tuple[float, list[str]]:
+    """Fraction of the box under any UI rectangle (sampled on a 24x8 grid), and which rectangles."""
+    hit, names = 0, []
+    n = 0
+    for gy in range(8):
+        y = b.y0 + (gy + 0.5) * (b.y1 - b.y0) / 8
+        for gx in range(24):
+            x = b.x0 + (gx + 0.5) * (b.x1 - b.x0) / 24
+            n += 1
+            for name, (x0, y0, x1, y1) in zones:
+                if x0 <= x <= x1 and y0 <= y <= y1:
+                    hit += 1
+                    if name not in names:
+                        names.append(name)
+                    break
+    return hit / max(n, 1), names
 
 
 def _rect(b: Box) -> list:
@@ -229,13 +229,28 @@ def _short(s: str, n: int = 40) -> str:
 
 
 def caption_events(evs: list[TextEvent], meta: media.Meta) -> list[TextEvent]:
-    """Text events that look like burned-in captions: lower part of frame, short-lived, horizontally centred."""
-    out = []
+    """Burned-in captions: text in the middle-to-lower frame, horizontally centred, on screen under 8 s.
+    Lines shown together (a two-line caption block) are merged into one cue, top line first."""
+    cands = []
     for ev in evs:
         b = ev.box_at_most_seen()
         cx = (b.x0 + b.x1) / 2 / meta.width
         cy = (b.y0 + b.y1) / 2 / meta.height
         if 0.3 < cx < 0.7 and cy > 0.45 and ev.duration < 8:
-            out.append(ev)
-    return out
-
+            cands.append(ev)
+    cands.sort(key=lambda e: (e.start, e.box_at_most_seen().y0))
+    merged: list[TextEvent] = []
+    for ev in cands:
+        b = ev.box_at_most_seen()
+        for m in merged:
+            mb = m.box_at_most_seen()
+            same_time = abs(m.start - ev.start) <= 0.5 and abs(m.end - ev.end) <= 0.6
+            stacked = abs(b.y0 - mb.y1) < 1.5 * (b.y1 - b.y0) or abs(mb.y0 - b.y1) < 1.5 * (b.y1 - b.y0)
+            if same_time and stacked:
+                top_first = mb.y0 <= b.y0
+                m.text = f"{m.text} {ev.text}" if top_first else f"{ev.text} {m.text}"
+                m.start, m.end = min(m.start, ev.start), max(m.end, ev.end)
+                break
+        else:
+            merged.append(TextEvent(ev.key, ev.text, ev.start, ev.end, list(ev.boxes), ev.seen))
+    return merged

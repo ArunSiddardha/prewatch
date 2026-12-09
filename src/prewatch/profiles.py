@@ -13,19 +13,18 @@ from .media import Meta
 class Profile:
     name: str
     label: str
-    ui_margins: dict
+    ui: list                      # [{"name", "rect": [x0, y0, x1, y1] as fractions}]
     loudness: dict
     hook_seconds: float
     confidence: str
     edge_margin: float
 
-    def safe_rect(self, w: int, h: int) -> tuple[int, int, int, int]:
-        m = self.ui_margins
-        return (round(w * m["left"]), round(h * m["top"]), round(w * (1 - m["right"])), round(h * (1 - m["bottom"])))
+    def ui_rects(self, w: int, h: int) -> list[tuple[str, tuple[float, float, float, float]]]:
+        return [(z["name"], (z["rect"][0] * w, z["rect"][1] * h, z["rect"][2] * w, z["rect"][3] * h)) for z in self.ui]
 
     @property
     def has_ui_zones(self) -> bool:
-        return any(v > 0 for v in self.ui_margins.values())
+        return bool(self.ui)
 
 
 def _data() -> dict:
@@ -43,5 +42,5 @@ def load(name: Optional[str], meta: Meta) -> Profile:
     if name not in d["profiles"]:
         raise ValueError(f"unknown profile {name!r}; choose from {', '.join(d['profiles'])}")
     p = d["profiles"][name]
-    return Profile(name=name, label=p["label"], ui_margins=p["ui_margins"], loudness=p["loudness"],
+    return Profile(name=name, label=p["label"], ui=p["ui"], loudness=p["loudness"],
                    hook_seconds=p["hook_seconds"], confidence=p["confidence"], edge_margin=d["edge_margin"])

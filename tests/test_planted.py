@@ -71,7 +71,7 @@ def test_text_off_edge(bad):
 @pytest.mark.skipif(not text_check.available(), reason="needs prewatch[ocr]")
 def test_text_under_ui(bad):
     f = _has(bad, "safe_zone", 1.5, 2.6)
-    assert f and "bottom" in f.data["ui"]
+    assert f and "title" in f.data["ui"]
 
 
 @pytest.mark.skipif(not text_check.available(), reason="needs prewatch[ocr]")
