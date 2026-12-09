@@ -1,0 +1,60 @@
+{
+  "_about": "Platform profiles. Margins are fractions of the frame (left, top, right, bottom) that the platform's own UI can cover. No platform publishes an official spec for organic posts, so these are conservative, approximate values. Please send corrections with a phone screenshot: that is how this file gets better.",
+  "_version": "2026-12-09",
+  "profiles": {
+    "shorts": {
+      "label": "YouTube Shorts",
+      "aspect": "9:16",
+      "ui_margins": {"left": 0.045, "top": 0.0625, "right": 0.15, "bottom": 0.22},
+      "loudness": {"target": -14.0, "tolerance": 2.0, "true_peak_max": -1.0},
+      "hook_seconds": 2.0,
+      "confidence": "approximate",
+      "sources": [
+        "https://services.google.com/fh/files/misc/universalsafezones-youtube.pdf",
+        "Adaptly 2026 safe-zone guide (984x1500 safe area, ~120 px top), single publisher"
+      ],
+      "last_verified": null
+    },
+    "reels": {
+      "label": "Instagram Reels",
+      "aspect": "9:16",
+      "ui_margins": {"left": 0.045, "top": 0.11, "right": 0.14, "bottom": 0.25},
+      "loudness": {"target": -14.0, "tolerance": 2.0, "true_peak_max": -1.0},
+      "hook_seconds": 2.0,
+      "confidence": "approximate",
+      "sources": ["Adaptly 2026 safe-zone guide (996x1400 safe area, ~210 px top), single publisher"],
+      "last_verified": null
+    },
+    "tiktok": {
+      "label": "TikTok",
+      "aspect": "9:16",
+      "ui_margins": {"left": 0.045, "top": 0.06, "right": 0.15, "bottom": 0.24},
+      "loudness": {"target": -14.0, "tolerance": 2.0, "true_peak_max": -1.0},
+      "hook_seconds": 2.0,
+      "confidence": "approximate",
+      "sources": ["Adaptly 2026 safe-zone guide (900x1492 safe area, ~108 px top), single publisher", "TikTok Ads 'Global Safe Area' guidance"],
+      "last_verified": null
+    },
+    "vertical": {
+      "label": "All vertical platforms (strictest of Shorts, Reels and TikTok)",
+      "aspect": "9:16",
+      "ui_margins": {"left": 0.045, "top": 0.11, "right": 0.15, "bottom": 0.25},
+      "loudness": {"target": -14.0, "tolerance": 2.0, "true_peak_max": -1.0},
+      "hook_seconds": 2.0,
+      "confidence": "approximate",
+      "sources": ["union of the shorts, reels and tiktok profiles"],
+      "last_verified": null
+    },
+    "youtube": {
+      "label": "YouTube (landscape)",
+      "aspect": "16:9",
+      "ui_margins": {"left": 0.0, "top": 0.0, "right": 0.0, "bottom": 0.0},
+      "loudness": {"target": -14.0, "tolerance": 2.0, "true_peak_max": -1.0},
+      "hook_seconds": 5.0,
+      "confidence": "YouTube plays back normalised to about -14 LUFS; it only turns loud videos down",
+      "sources": ["https://support.google.com/youtube/answer/1722171"],
+      "last_verified": null
+    }
+  },
+  "edge_margin": 0.012
+}

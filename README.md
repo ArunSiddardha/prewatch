@@ -1,0 +1,81 @@
+# prewatch
+
+**Watch your video before your audience does.**
+
+prewatch is open-source video QC. Point it at a rendered video and it finds the mistakes a viewer would notice: text cut off at the edge, text hidden under the Shorts / Reels / TikTok buttons, captions that are late or say the wrong word, black or frozen picture, audio that is too quiet or cut mid-word. Every finding has a timestamp, a reason and, for picture problems, the frame with the problem boxed in red.
+
+It runs on your machine. Nothing is uploaded.
+
+```bash
+pipx install "prewatch[all]"          # needs FFmpeg on PATH
+prewatch check my_short.mp4 --platform shorts
+```
+
+```
+prewatch  bad_short.mp4  1080x1920 30 fps 14.0 s  profile: shorts
+
+  FAIL  whole video     integrated loudness -28.0 LUFS is 14.0 LU quieter than the YouTube Shorts target of -14 LUFS
+  FAIL  00:00.0-00:00.6 video opens on black for 0.6 s
+  FAIL  00:02.0-00:05.5 text "SUBSCRIBE NOW" touches the right edge of the frame and may be cut off
+  FAIL  00:02.0-00:09.0 text "Link in bio for the full guide" sits under the YouTube Shorts bottom caption/title area
+  WARN  00:03.0-00:03.5 "These ten tips will change how you edit..." is on screen about 0.5 s; 51 characters need about 3.0 s to read
+  WARN  00:04.0-00:06.5 caption says "Today we rest the video checker." but the speech says "Today we test the video checker." (rest → test)
+  WARN  00:07.0-00:09.5 picture frozen for 2.5 s
+  FAIL  00:09.0-00:11.0 caption "Every mistake gets a timestamp." shows 1.00 s late
+  WARN  00:10.8-00:11.2 sudden loud moment: 10 LU above the video's level
+  WARN  00:14.0         audio ends mid-sound: a word or note may be cut
+
+  FAIL  5 errors, 6 warnings  (7.1 s)
+  report: bad_short-prewatch/report.html
+```
+
+That is real output on the test video built by `tests/fixtures.py`, which has those mistakes planted on purpose.
+
+## What it checks
+
+| Check | How | Needs |
+|---|---|---|
+| Black opening, black or frozen stretches, flat first frame | FFmpeg `blackdetect` / `freezedetect` | FFmpeg |
+| Loudness and true peak against the platform target | FFmpeg `ebur128` (EBU R128 / ITU BS.1770) | FFmpeg |
+| Sudden loud moments, dead air, clipping, audio cut at the start or end | FFmpeg + NumPy | FFmpeg |
+| Text cut off at the frame edge | OCR on sampled frames ([RapidOCR](https://github.com/RapidAI/RapidOCR)) | `prewatch[ocr]` |
+| Text under the platform's UI (Shorts, Reels, TikTok) | OCR boxes against an open UI-zone data file | `prewatch[ocr]` |
+| Text on screen too briefly to read | OCR text events, about 17 characters per second | `prewatch[ocr]` |
+| Captions late or early, captions that say the wrong words | Speech with word timings ([faster-whisper](https://github.com/SYSTRAN/faster-whisper)), compared with an SRT/VTT file or with captions burned into the picture | `prewatch[asr]` (+ `[ocr]` for burned-in) |
+
+## Use it in a pipeline
+
+```bash
+prewatch check out.mp4 --json            # machine-readable report on stdout
+prewatch check out.mp4 --strict          # exit 1 on warnings too
+```
+
+Exit codes: `0` pass, `1` problems found, `2` could not run. A `report.json` and a self-contained `report.html` are written next to the video (or to `--out`).
+
+From Python:
+
+```python
+import prewatch
+rep = prewatch.check("out.mp4", "reels", captions="out.srt")
+rep.passed, rep.findings
+```
+
+## What it does not do (yet)
+
+- **UI zones are approximate.** No platform publishes official margins for organic posts. The numbers in `src/prewatch/zones/profiles.json` are conservative estimates with their sources. Corrections with a phone screenshot are very welcome.
+- **OCR misses** very small, stylised or low-contrast text, and text that is only half on screen may not be read at all.
+- **Speech recognition** is best in English. Other languages work but need testing; pass `--language`.
+- **AI-video artefacts** (morphing hands, flicker) are not checked. Current models are not reliable at it, and a noisy check is worse than none.
+- Burned-in caption timing is only as precise as the sampling rate (2 frames a second by default).
+
+## Develop
+
+```bash
+uv venv && uv pip install -e ".[all,dev]"
+python tests/fixtures.py tests/_fixtures   # builds the test videos (needs FFmpeg with drawtext)
+pytest
+```
+
+## Licence
+
+Apache-2.0. prewatch calls FFmpeg as a separate program and uses RapidOCR (Apache-2.0) and faster-whisper (MIT) as libraries.
