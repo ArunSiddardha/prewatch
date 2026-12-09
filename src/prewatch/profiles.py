@@ -38,7 +38,9 @@ def names() -> list[str]:
 def load(name: Optional[str], meta: Meta) -> Profile:
     d = _data()
     if not name or name == "auto":
-        name = "vertical" if meta.vertical else "youtube"
+        ratio = meta.height / max(meta.width, 1)
+        # Only true 9:16 (or taller) video is played full-screen under platform buttons.
+        name = "vertical" if ratio >= 1.7 else ("feed" if ratio >= 0.95 else "youtube")
     if name not in d["profiles"]:
         raise ValueError(f"unknown profile {name!r}; choose from {', '.join(d['profiles'])}")
     p = d["profiles"][name]

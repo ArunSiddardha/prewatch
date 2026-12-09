@@ -70,6 +70,15 @@
         {"name": "right-side buttons (tiktok)", "rect": [0.85, 0.4, 1, 0.86]},
         {"name": "caption and account area (tiktok)", "rect": [0, 0.8, 0.85, 1]}
       ]},
+    "feed": {
+      "label": "Feed video (X, LinkedIn, Instagram feed: 4:5, 1:1)",
+      "aspect": "4:5",
+      "loudness": {"target": -14.0, "tolerance": 2.0, "true_peak_max": -1.0},
+      "hook_seconds": 2.0,
+      "confidence": "feed players do not cover the picture with buttons; no UI zones",
+      "sources": [],
+      "last_verified": null,
+      "ui": []},
     "youtube": {
       "label": "YouTube (landscape)",
       "aspect": "16:9",

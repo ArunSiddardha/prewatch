@@ -158,8 +158,8 @@ def _tok(s: str, ocr: bool = False, numbers: bool = True) -> list[str]:
     toks = [t for t in re.sub(r"[^\w\s']", " ", s).split() if t]
     if numbers:
         toks = _numbers(toks)
-    if ocr:  # letters OCR confuses with each other (AI/Al, O/0); numbers are left alone
-        toks = [t if t.isdigit() else t.translate(str.maketrans("l1|0", "iiio")) for t in toks]
+    if ocr:  # characters OCR confuses with each other (AI/Al, O/0, I/1/l), mapped the same way on both sides
+        toks = [t.translate(str.maketrans("l1|0", "iiio")) for t in toks]
     return toks
 
 

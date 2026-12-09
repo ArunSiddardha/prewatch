@@ -14,7 +14,8 @@ _FREEZE_END = re.compile(r"freeze_end: ([\d.]+)")
 
 
 def run(meta: media.Meta, profile, opts: dict) -> tuple[list[Finding], list[CheckResult]]:
-    freeze_s = opts.get("freeze_seconds", 2.0)
+    # Short videos should keep moving; in long explainers a chart or screen held for a few seconds is normal.
+    freeze_s = opts.get("freeze_seconds") or (2.0 if meta.duration <= 180 else 8.0)
     log = media.filter_log(meta.path, [
         "-an", "-vf",
         f"blackdetect=d=0.1:pix_th=0.10:pic_th=0.98,freezedetect=n=0.003:d={freeze_s}",
@@ -49,7 +50,9 @@ def _black(log: str, meta) -> list[Finding]:
         elif e >= meta.duration - 0.1:
             out.append(Finding("black", "info", f"ends on black for {d:.1f} s", s, e, data={"duration": d}))
         elif d >= 0.5:
-            out.append(Finding("black", "warn", f"black screen for {d:.1f} s mid-video", s, e, data={"duration": d}))
+            # Short dips to black are usually deliberate transitions; long ones are not.
+            sev = "warn" if d >= 1.5 else "info"
+            out.append(Finding("black", sev, f"black screen for {d:.1f} s mid-video", s, e, data={"duration": d}))
     return out
 
 
@@ -64,7 +67,8 @@ def _freezes(log: str, meta, freeze_s: float) -> list[Finding]:
             out.append(Finding("frozen", "info", f"last {d:.1f} s are a still frame (fine for an end card)", s, e,
                                data={"duration": d}))
         else:
-            sev = "error" if d >= 2 * freeze_s else "warn"
+            # A held frame can be deliberate (a chart, a screen share), so only a long one fails.
+            sev = "error" if d >= max(8.0, 3 * freeze_s) else "warn"
             out.append(Finding("frozen", sev, f"picture frozen for {d:.1f} s", s, e, data={"duration": d}))
     return out
 
