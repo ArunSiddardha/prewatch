@@ -1,5 +1,7 @@
 # prewatch
 
+[![CI](https://github.com/ArunSiddardha/prewatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ArunSiddardha/prewatch/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+
 **Watch your video before your audience does.**
 
 prewatch is open-source video QC. Point it at a rendered video and it finds the mistakes a viewer would notice: text cut off at the edge, text hidden under the Shorts / Reels / TikTok buttons, captions that are late or say the wrong word, black or frozen picture, audio that is too quiet or cut mid-word. Every finding has a timestamp, a reason and, for picture problems, the frame with the problem boxed in red.
