@@ -140,8 +140,17 @@ def _edges(wav: np.ndarray, sr: int, meta) -> list[Finding]:
         return []
     peak = float(np.abs(wav).max()) or 1.0
     win = int(0.03 * sr)
+    # AAC encoders add up to a frame or two of digital silence at each end (priming and padding);
+    # skip that, up to 100 ms, so it does not hide a cut.
+    quiet = np.abs(wav) > peak * 10 ** (-80 / 20)
+    lim = int(0.1 * sr)
+    head = int(np.argmax(quiet[:lim])) if quiet[:lim].any() else 0
+    tail = int(np.argmax(quiet[::-1][:lim])) if quiet[::-1][:lim].any() else 0
+    body = wav[head:wav.size - tail]
+    if body.size < 2 * win:
+        return []
     out = []
-    for where, seg, t in (("starts", wav[:win], 0.0), ("ends", wav[-win:], meta.duration)):
+    for where, seg, t in (("starts", body[:win], 0.0), ("ends", body[-win:], meta.duration)):
         rms = float(np.sqrt(np.mean(seg ** 2)))
         rel_db = 20 * np.log10(max(rms, 1e-9) / peak)
         if rel_db > -20:
