@@ -152,14 +152,19 @@ def _edges(wav: np.ndarray, sr: int, meta) -> list[Finding]:
     if body.size < 2 * win:
         return []
     out = []
+    # Compare with the video's usual loud level, not its single loudest sample, so one spike cannot hide a cut.
+    n = body.size // win
+    rms_w = np.sqrt(np.mean(body[:n * win].reshape(n, win) ** 2, axis=1))
+    live = rms_w[rms_w > peak * 10 ** (-60 / 20)]
+    ref = float(np.percentile(live, 90)) if live.size else peak
     for where, seg, t in (("starts", body[:win], 0.0), ("ends", body[-win:], meta.duration)):
         rms = float(np.sqrt(np.mean(seg ** 2)))
-        rel_db = 20 * np.log10(max(rms, 1e-9) / peak)
+        rel_db = 20 * np.log10(max(rms, 1e-9) / ref)
         if rel_db > -20:
             # Shorts and Reels loop, and starting on full-volume music is a common hook, so on vertical video
             # this is a note, not a warning.
             sev = "info" if meta.vertical or where == "starts" else "warn"
             out.append(Finding("audio_edge", sev,
-                               f"audio {where} mid-sound ({rel_db:.0f} dB re peak in the {'first' if where == 'starts' else 'last'} 30 ms): "
+                               f"audio {where} mid-sound ({rel_db:.0f} dB re the usual level in the {'first' if where == 'starts' else 'last'} 30 ms): "
                                "a word or note may be cut", t, t, data={"edge_db": round(rel_db, 1)}))
     return out
