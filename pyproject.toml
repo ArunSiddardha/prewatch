@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "prewatch"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Open-source video QC: watch your video before your audience does. Local, timestamped pass/fail for rendered videos."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -39,3 +39,10 @@ prewatch-mcp = "prewatch.mcp_server:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/prewatch"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["docs/demo", "tests/_fixtures", ".github"]
+
+[project.urls]
+Homepage = "https://github.com/ArunSiddardha/prewatch"
+Issues = "https://github.com/ArunSiddardha/prewatch/issues"

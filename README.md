@@ -1,6 +1,6 @@
 # prewatch
 
-[![CI](https://github.com/ArunSiddardha/prewatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ArunSiddardha/prewatch/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/ArunSiddardha/prewatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ArunSiddardha/prewatch/actions/workflows/ci.yml) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/ArunSiddardha/prewatch/blob/main/LICENSE)
 
 **Watch your video before your audience does.**
 
@@ -8,7 +8,7 @@ prewatch is open-source video QC. Point it at a rendered video and it finds the 
 
 It runs on your machine. Nothing is uploaded.
 
-![prewatch finds the mistakes in a Short, then passes the fixed version](docs/demo/demo.gif)
+![prewatch finds the mistakes in a Short, then passes the fixed version](https://raw.githubusercontent.com/ArunSiddardha/prewatch/main/docs/demo/demo.gif)
 
 ```bash
 pipx install "prewatch[all] @ git+https://github.com/ArunSiddardha/prewatch"   # needs FFmpeg; PyPI release coming
