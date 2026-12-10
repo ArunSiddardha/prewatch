@@ -104,7 +104,7 @@ def build(out_dir: str, bad: bool):
     amix = ";".join(mix) + ";" + "".join(f"[d{i}]" for i in range(n)) + f"amix=inputs={n}:normalize=0,volume={vol}"
     if bad:  # a loud beep at 11 s, and a tone that runs to the very last sample
         amix += f",apad=whole_dur={D}[sp];sine=f=1000:d=0.3,volume=2,adelay=11000|11000,apad=whole_dur={D}[bp];" \
-                f"sine=f=220:d=1.5,volume=0.3,adelay={int((D - 1.5) * 1000)}|{int((D - 1.5) * 1000)},apad=whole_dur={D}[tl];" \
+                f"sine=f=220:d=1.5,volume=0.8,adelay={int((D - 1.5) * 1000)}|{int((D - 1.5) * 1000)},apad=whole_dur={D}[tl];" \
                 "[sp][bp][tl]amix=inputs=3:normalize=0[a]"
     else:  # a quiet music-like bed under the voice, as real videos have, and a clean fade-out
         amix += f",apad=whole_dur={D}[sp];anoisesrc=c=pink:a=0.02:d={D}:r=48000[bed];" \

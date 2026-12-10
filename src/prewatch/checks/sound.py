@@ -138,6 +138,8 @@ def _edges(wav: np.ndarray, sr: int, meta) -> list[Finding]:
     """A word cut at the start or end: the file begins or ends mid-sound instead of in near-silence."""
     if wav.size < sr:
         return []
+    if meta.duration:  # decoders can return a few ms past the container's end; that is not part of the video
+        wav = wav[:int(round(meta.duration * sr))]
     peak = float(np.abs(wav).max()) or 1.0
     win = int(0.03 * sr)
     # AAC encoders add up to a frame or two of digital silence at each end (priming and padding);
